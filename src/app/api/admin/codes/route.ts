@@ -4,12 +4,19 @@ import { isRecord } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+function generateCodeValue() {
+  const chars = Array.from(randomBytes(8), (byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]);
+  return `VX-${chars.slice(0, 4).join("")}-${chars.slice(4).join("")}`;
+}
+
 export async function GET() {
   const session = await requireAdminSession();
   if (!session.ok) return session.response;
   const { data, error } = await session.supabase
     .from("access_codes")
-    .select("id, training_id, redeemed_by, redeemed_at, created_at")
+    .select("id, training_id, code_value, redeemed_by, redeemed_at, created_at")
     .order("created_at", { ascending: false });
   if (error) {
     return Response.json({ error: "We couldn't load registration codes." }, { status: 500 });
@@ -53,11 +60,12 @@ export async function POST(request: Request) {
 
   const generated = Array.from({ length: count }, () => ({
     id: randomUUID(),
-    value: `VX-${randomBytes(12).toString("hex").toUpperCase()}`,
+    value: generateCodeValue(),
   }));
   const rows = generated.map(({ id, value }) => ({
     id,
     training_id: trainingId,
+    code_value: value,
     code_hash: createHash("sha256").update(value).digest("hex"),
   }));
   const { error } = await session.supabase.from("access_codes").insert(rows);

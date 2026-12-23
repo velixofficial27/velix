@@ -11,7 +11,7 @@ type Training = {
   title: string;
   category: string;
   description: string;
-  durationMinutes: number | null;
+  duration: string | null;
 };
 
 type VideoLesson = {
@@ -19,7 +19,7 @@ type VideoLesson = {
   title: string;
   objectKey: string;
   displayOrder: number;
-  durationSeconds: number | null;
+  duration: string | null;
 };
 
 type ResourceFile = {
@@ -55,6 +55,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function readDuration(value: unknown) {
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number") return String(value);
+  return null;
+}
+
 function readTrainingDetail(payload: unknown): Omit<TrainingDetailState, "status" | "error"> | null {
   if (!isRecord(payload) || !isRecord(payload.training)) return null;
   const raw = payload.training;
@@ -65,7 +71,7 @@ function readTrainingDetail(payload: unknown): Omit<TrainingDetailState, "status
     title: raw.title,
     category: typeof raw.category === "string" ? raw.category : "",
     description: typeof raw.description === "string" ? raw.description : "",
-    durationMinutes: typeof raw.duration_minutes === "number" ? raw.duration_minutes : null,
+    duration: readDuration(raw.duration_minutes),
   };
   const videos: VideoLesson[] = [];
   if (Array.isArray(payload.videos)) {
@@ -76,7 +82,7 @@ function readTrainingDetail(payload: unknown): Omit<TrainingDetailState, "status
         title: item.title,
         objectKey: item.object_key,
         displayOrder: typeof item.display_order === "number" ? item.display_order : videos.length + 1,
-        durationSeconds: typeof item.duration_seconds === "number" ? item.duration_seconds : null,
+        duration: readDuration(item.duration_seconds),
       });
     }
   }
@@ -101,21 +107,6 @@ function readTrainingDetail(payload: unknown): Omit<TrainingDetailState, "status
     }
   }
   return { training, enrolled: payload.enrolled === true, videos, resources, completedIds };
-}
-
-function formatClock(seconds: number) {
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return `${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-}
-
-function formatDuration(minutes: number | null, isArabic: boolean) {
-  if (!minutes || minutes < 1) return "";
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours && rest) return isArabic ? `${hours} س ${rest} د` : `${hours}h ${rest}m`;
-  if (hours) return isArabic ? `${hours} ساعة` : `${hours}h`;
-  return isArabic ? `${rest} دقيقة` : `${rest}m`;
 }
 
 export default function TrainingDetailPage() {
@@ -310,8 +301,6 @@ export default function TrainingDetailPage() {
     );
   }
 
-  const duration = formatDuration(training.durationMinutes, isArabic);
-
   return (
     <main id="main-content">
       <div className="page-intro" style={{ paddingBlock: "2.3rem" }}>
@@ -326,7 +315,7 @@ export default function TrainingDetailPage() {
               <div className="video-placeholder">
                 <button className="video-placeholder-button" onClick={() => { void openVideo(); }} aria-label={isArabic ? "تشغيل الدرس" : "Play lesson"}><Icon name="play" size={28} /></button>
                 <p>{isArabic ? `الدرس ${activeLesson + 1}: ${activeVideo.title}` : `Lesson ${activeLesson + 1}: ${activeVideo.title}`}</p>
-                {activeVideo.durationSeconds ? <span className="field-hint" style={{ color: "oklch(88% .025 250)" }}>{formatClock(activeVideo.durationSeconds)}</span> : null}
+                {activeVideo.duration ? <span className="field-hint" style={{ color: "oklch(88% .025 250)" }}>{activeVideo.duration}</span> : null}
               </div>
             ) : (
               <div className="video-placeholder">
@@ -344,7 +333,7 @@ export default function TrainingDetailPage() {
                   <button key={lesson.id} className={`lesson-button${activeLesson === index ? " is-active" : ""}`} onClick={() => selectLesson(index)}>
                     <span className="lesson-index">{detail.completedIds.includes(lesson.id) ? <Icon name="check" size={16} /> : String(index + 1).padStart(2, "0")}</span>
                     <span><strong>{lesson.title}</strong><small>{isArabic ? `الدرس ${index + 1}` : `Lesson ${index + 1}`}</small></span>
-                    <time>{lesson.durationSeconds ? formatClock(lesson.durationSeconds) : ""}</time>
+                    <time>{lesson.duration || ""}</time>
                   </button>
                 ))}
               </div>
@@ -391,7 +380,7 @@ export default function TrainingDetailPage() {
             <p className="course-tag" style={{ marginBlock: "1rem .25rem" }}>{isArabic ? "معلومات التدريب" : "TRAINING DETAILS"}</p>
             <div className="resource-row">
               <span className="resource-icon"><Icon name="video" size={17} /></span>
-              <span><strong>{videos.length} {isArabic ? (videos.length === 1 ? "درس" : "دروس") : "lessons"}</strong><small>{duration || training.category}</small></span>
+              <span><strong>{videos.length} {isArabic ? (videos.length === 1 ? "درس" : "دروس") : "lessons"}</strong><small>{training.duration || training.category}</small></span>
             </div>
             <div className="resource-row">
               <span className="resource-icon"><Icon name="file" size={17} /></span>

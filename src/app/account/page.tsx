@@ -9,8 +9,14 @@ type Enrollment = {
   id: string;
   trainingId: string;
   title: string;
-  durationMinutes: number | null;
+  duration: string | null;
 };
+
+function readDuration(value: unknown) {
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number") return String(value);
+  return null;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -27,19 +33,10 @@ function readEnrollments(payload: unknown): Enrollment[] {
       id: typeof item.id === "string" ? item.id : item.training_id,
       trainingId: item.training_id,
       title: training.title,
-      durationMinutes: typeof training.duration_minutes === "number" ? training.duration_minutes : null,
+      duration: readDuration(training.duration_minutes),
     });
   }
   return items;
-}
-
-function formatDuration(minutes: number | null, isArabic: boolean) {
-  if (!minutes || minutes < 1) return "";
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours && rest) return isArabic ? `${hours} س ${rest} د` : `${hours}h ${rest}m`;
-  if (hours) return isArabic ? `${hours} ساعة` : `${hours}h`;
-  return isArabic ? `${rest} دقيقة` : `${rest}m`;
 }
 
 export default function AccountPage() {
@@ -207,7 +204,7 @@ export default function AccountPage() {
           ) : enrollments.length === 0 ? (
             <div className="empty-state" style={{ marginTop: "1rem" }}><h2>{isArabic ? "رحلتك تبدأ بتدريبك الأول" : "Your first training is waiting"}</h2><p>{isArabic ? "استكشف التدريبات الأونلاين واختر ما يناسبك." : "Explore online training and choose a path that fits your goals."}</p><Link className="button button-small" style={{ marginTop: "1rem" }} href="/online">{isArabic ? "استكشف التدريبات" : "Explore training"}<Icon name="arrow" size={15} /></Link></div>
           ) : enrollments.map((item) => {
-            const duration = formatDuration(item.durationMinutes, isArabic);
+            const duration = item.duration;
             return (
               <div className="enrolled-course-row" key={item.id}>
                 <div>

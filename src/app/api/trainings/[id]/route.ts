@@ -96,7 +96,7 @@ export async function PATCH(request: Request, context: TrainingRouteContext) {
   const title = typeof payload.title === "string" ? payload.title.trim() : "";
   const category = typeof payload.category === "string" ? payload.category.trim() : "";
   const description = typeof payload.description === "string" ? payload.description.trim() : "";
-  const durationMinutes = payload.durationMinutes === null ? null : Number(payload.durationMinutes);
+  const duration = typeof payload.durationMinutes === "string" ? payload.durationMinutes.trim() : typeof payload.durationMinutes === "number" ? String(payload.durationMinutes) : "";
   const registrationUrl = typeof payload.registrationUrl === "string" ? payload.registrationUrl.trim() : "";
   const contactPhone = typeof payload.contactPhone === "string" ? payload.contactPhone.trim() : "";
   const status = payload.status;
@@ -104,8 +104,8 @@ export async function PATCH(request: Request, context: TrainingRouteContext) {
   if (title.length < 2 || title.length > 140 || category.length < 2 || category.length > 80 || description.length < 10 || description.length > 4000) {
     return Response.json({ error: "Enter a valid title, category, and description." }, { status: 400 });
   }
-  if (durationMinutes !== null && (!Number.isInteger(durationMinutes) || durationMinutes < 1 || durationMinutes > 10000)) {
-    return Response.json({ error: "Duration must be a positive number of minutes." }, { status: 400 });
+  if (duration.length > 120) {
+    return Response.json({ error: "Keep the duration under 120 characters." }, { status: 400 });
   }
   if (status !== undefined && status !== "draft" && status !== "published" && status !== "archived") {
     return Response.json({ error: "Choose a valid training status." }, { status: 400 });
@@ -140,7 +140,7 @@ export async function PATCH(request: Request, context: TrainingRouteContext) {
       title,
       category,
       description,
-      duration_minutes: durationMinutes,
+      duration_minutes: duration || null,
       registration_url: current.kind === "interactive" ? registrationUrl : null,
       contact_phone: current.kind === "online" ? contactPhone || null : null,
       ...(status ? { status } : {}),

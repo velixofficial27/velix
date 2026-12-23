@@ -7,10 +7,13 @@ export const runtime = "nodejs";
 type VideoRouteContext = { params: Promise<{ id: string }> };
 const videoColumns = "id, training_id, title, object_key, display_order, duration_seconds";
 
-function parseDurationSeconds(value: unknown): number | null | "invalid" {
+function parseDurationText(value: unknown): string | null | "invalid" {
   if (value === null || value === undefined) return null;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 86400) return "invalid";
-  return value;
+  if (typeof value === "number") return String(value);
+  if (typeof value !== "string") return "invalid";
+  const text = value.trim();
+  if (!text) return null;
+  return text.length > 120 ? "invalid" : text;
 }
 
 export async function PATCH(request: Request, context: VideoRouteContext) {
@@ -33,7 +36,7 @@ export async function PATCH(request: Request, context: VideoRouteContext) {
 
   const title = typeof payload.title === "string" ? payload.title.trim() : "";
   const displayOrder = payload.displayOrder;
-  const durationSeconds = parseDurationSeconds(payload.durationSeconds);
+  const durationText = parseDurationText(payload.durationSeconds);
   const nextObjectKey = typeof payload.objectKey === "string" ? payload.objectKey : "";
 
   if (title.length < 2 || title.length > 140) {
@@ -42,8 +45,8 @@ export async function PATCH(request: Request, context: VideoRouteContext) {
   if (typeof displayOrder !== "number" || !Number.isInteger(displayOrder) || displayOrder < 1 || displayOrder > 999) {
     return Response.json({ error: "Display order must be a whole number between 1 and 999." }, { status: 400 });
   }
-  if (durationSeconds === "invalid") {
-    return Response.json({ error: "Duration must be a positive number of seconds." }, { status: 400 });
+  if (durationText === "invalid") {
+    return Response.json({ error: "Enter a video duration up to 120 characters." }, { status: 400 });
   }
 
   const { data: current, error: currentError } = await session.supabase
@@ -68,7 +71,7 @@ export async function PATCH(request: Request, context: VideoRouteContext) {
     .update({
       title,
       display_order: displayOrder,
-      duration_seconds: durationSeconds,
+      duration_seconds: durationText,
       ...(replaceFile ? { object_key: nextObjectKey } : {}),
     })
     .eq("id", id)

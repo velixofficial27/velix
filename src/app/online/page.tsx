@@ -4,15 +4,22 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, useVelix } from "@/components/site-chrome";
+import { normalizeEnrollmentCode } from "@/lib/enrollment-code";
 
 type OnlineTraining = {
   id: string;
   title: string;
   category: string;
   description: string;
-  durationMinutes: number | null;
+  duration: string | null;
   contactPhone: string | null;
 };
+
+function readDuration(value: unknown) {
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number") return String(value);
+  return null;
+}
 
 const artTones = ["blue", "cream", "lilac", "teal", "peach", "ink"];
 
@@ -30,7 +37,7 @@ function readTrainings(payload: unknown): OnlineTraining[] {
       title: item.title,
       category: typeof item.category === "string" ? item.category : "",
       description: typeof item.description === "string" ? item.description : "",
-      durationMinutes: typeof item.duration_minutes === "number" ? item.duration_minutes : null,
+      duration: readDuration(item.duration_minutes),
       contactPhone: typeof item.contact_phone === "string" && item.contact_phone ? item.contact_phone : null,
     });
   }
@@ -44,15 +51,6 @@ function readEnrolledIds(payload: unknown): string[] {
     if (isRecord(item) && typeof item.training_id === "string") ids.push(item.training_id);
   }
   return ids;
-}
-
-function formatDuration(minutes: number | null, isArabic: boolean) {
-  if (!minutes || minutes < 1) return "";
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours && rest) return isArabic ? `${hours} س ${rest} د` : `${hours}h ${rest}m`;
-  if (hours) return isArabic ? `${hours} ساعة` : `${hours}h`;
-  return isArabic ? `${rest} دقيقة` : `${rest}m`;
 }
 
 export default function OnlineTrainingPage() {
@@ -121,8 +119,11 @@ export default function OnlineTrainingPage() {
     event.preventDefault();
     if (!selectedCourse || !user || submitting) return;
     const form = new FormData(event.currentTarget);
-    const code = String(form.get("accessCode") ?? "").trim().toUpperCase();
-    if (!code) return;
+    const code = normalizeEnrollmentCode(String(form.get("accessCode") ?? ""));
+    if (!code) {
+      setStatus(isArabic ? "كود التسجيل غير صالح. تحقق من الكود وحاول مرة أخرى." : "That enrollment code isn't valid. Check the code and try again.");
+      return;
+    }
     setStatus("");
     setSubmitting(true);
     try {
@@ -177,7 +178,6 @@ export default function OnlineTrainingPage() {
         {!loading && !error && (
           <div className="course-grid">
             {filteredCourses.map((course, index) => {
-              const duration = formatDuration(course.durationMinutes, isArabic);
               const isEnrolled = Boolean(enrolledIds.includes(course.id));
               return (
                 <article className="course-card" key={course.id}>
@@ -190,7 +190,7 @@ export default function OnlineTrainingPage() {
                     <h2>{course.title}</h2>
                     <p>{course.description}</p>
                     <div className="course-card-footer">
-                      <span className="course-duration"><Icon name="clock" size={15} />{duration || (isArabic ? "المدة تُعلن قريباً" : "Duration to be announced")}</span>
+                      <span className="course-duration"><Icon name="clock" size={15} />{course.duration || (isArabic ? "المدة تُعلن قريباً" : "Duration to be announced")}</span>
                       {isEnrolled ? (
                         <Link className="button button-small" href={`/training/${course.id}`}>{isArabic ? "متابعة التدريب" : "Continue"}<Icon name="arrow" size={14} /></Link>
                       ) : (
@@ -225,7 +225,7 @@ export default function OnlineTrainingPage() {
             <form onSubmit={enroll}>
               <div className="field">
                 <label htmlFor="accessCode">{isArabic ? "كود التسجيل" : "Enrollment code"}</label>
-                <input id="accessCode" name="accessCode" autoComplete="off" required placeholder={isArabic ? "أدخل الكود" : "Enter your code"} />
+                <input id="accessCode" name="accessCode" autoComplete="off" autoCapitalize="characters" spellCheck={false} required placeholder={isArabic ? "مثال: VX-7K2M-Q9XD" : "e.g. VX-7K2M-Q9XD"} />
               </div>
               {status && <p className="modal-status" role="status">{status}</p>}
               <button className="button" type="submit" disabled={submitting}>{submitting ? (isArabic ? "جارٍ التحقق..." : "Checking…") : (isArabic ? "تأكيد التسجيل" : "Confirm enrollment")}<Icon name="arrow" size={16} /></button>

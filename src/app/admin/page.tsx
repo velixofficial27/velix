@@ -16,7 +16,7 @@ type CourseRecord = {
   phone: string;
   kind: "interactive" | "online";
 };
-type VideoRecord = { id: string; courseId: string; title: string; order: number; durationSeconds: number | null; objectKey: string };
+type VideoRecord = { id: string; courseId: string; title: string; order: number; durationSeconds: string | null; objectKey: string };
 type ResourceRecord = { id: string; courseId: string; title: string; afterVideo: number; objectKey: string; fileName: string; contentType: string };
 type AccessCode = { id: string; courseId: string; value: string; status: "Available" | "Used"; redeemedBy: string | null };
 type Learner = { id: string; userId: string; username: string; name: string; email: string; role: string; courses: number; progress: number };
@@ -85,47 +85,10 @@ function slugify(value: string) {
     .slice(0, 80);
 }
 
-function parseDurationMinutes(value: string): number | null {
-  const text = value.trim().toLowerCase();
-  if (!text) return null;
-  const hours = text.match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b/);
-  const minutes = text.match(/(\d+)\s*(?:minutes?|mins?|m)\b/);
-  if (hours || minutes) {
-    return Math.round(Number(hours?.[1] ?? 0) * 60 + Number(minutes?.[1] ?? 0));
-  }
-  const numeric = Number(text);
-  return Number.isInteger(numeric) && numeric > 0 ? numeric : null;
-}
-
-function parseClockSeconds(value: string): number | null | undefined {
-  const text = value.trim();
-  if (!text) return null;
-  const match = text.match(/^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$/);
-  if (!match) return undefined;
-  const hours = Number(match[1] ?? 0);
-  const minutes = Number(match[2]);
-  const seconds = Number(match[3]);
-  if (minutes > 59 || seconds > 59) return undefined;
-  const total = hours * 3600 + minutes * 60 + seconds;
-  return total > 0 ? total : undefined;
-}
-
-function formatClock(seconds: number | null) {
-  if (!seconds || seconds < 1) return "";
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = seconds % 60;
-  const parts = [hours > 0 ? String(hours) : "", String(minutes), String(rest).padStart(2, "0")];
-  return (hours > 0 ? parts : parts.slice(1)).join(":");
-}
-
-function formatDuration(minutes: number | null) {
-  if (!minutes || minutes < 1) return "";
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours && rest) return `${hours}h ${rest}m`;
-  if (hours) return `${hours}h`;
-  return `${rest}m`;
+function readDuration(value: unknown) {
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number") return String(value);
+  return "";
 }
 
 function mapApiCourse(value: unknown): CourseRecord | null {
@@ -139,14 +102,13 @@ function mapApiCourse(value: unknown): CourseRecord | null {
     typeof record.description !== "string" ||
     (record.kind !== "interactive" && record.kind !== "online")
   ) return null;
-  const durationMinutes = typeof record.duration_minutes === "number" ? record.duration_minutes : null;
   return {
     id: record.id,
     slug: record.slug,
     title: record.title,
     category: record.category,
     description: record.description,
-    duration: formatDuration(durationMinutes),
+    duration: readDuration(record.duration_minutes),
     formUrl: typeof record.registration_url === "string" ? record.registration_url : "",
     phone: typeof record.contact_phone === "string" ? record.contact_phone : "",
     kind: record.kind,
@@ -160,7 +122,7 @@ function mapApiCode(value: unknown): AccessCode | null {
   return {
     id: record.id,
     courseId: record.training_id,
-    value: "",
+    value: typeof record.code_value === "string" ? record.code_value : "",
     status: record.redeemed_at ? "Used" : "Available",
     redeemedBy: typeof record.redeemed_by === "string" ? record.redeemed_by : null,
   };
@@ -175,7 +137,7 @@ function mapApiVideo(value: unknown): VideoRecord | null {
     courseId: record.training_id,
     title: record.title,
     order: record.display_order,
-    durationSeconds: typeof record.duration_seconds === "number" ? record.duration_seconds : null,
+    durationSeconds: typeof record.duration_seconds === "string" || typeof record.duration_seconds === "number" ? readDuration(record.duration_seconds) || null : null,
     objectKey: typeof record.object_key === "string" ? record.object_key : "",
   };
 }
@@ -268,6 +230,7 @@ export default function AdminPage() {
   const [editingVideo, setEditingVideo] = useState<string | null>(null);
   const [editingResource, setEditingResource] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
   const supabaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
   useEffect(() => {
@@ -423,8 +386,8 @@ export default function AdminPage() {
       setMessage(isArabic ? "أكمل الحقول المطلوبة قبل الحفظ." : "Complete the required fields before saving.");
       return;
     }
-    if (durationText && parseDurationMinutes(durationText) === null) {
-      setMessage(isArabic ? "اكتب المدة بالأرقام أو مثل 3 hours أو 90 minutes." : "Enter the duration as a number of minutes or a value like 3 hours or 90 minutes.");
+    if (durationText.length > 120) {
+      setMessage(isArabic ? "اجعل المدة أقل من 120 حرفاً." : "Keep the duration under 120 characters.");
       return;
     }
     setBusy(true);
@@ -438,7 +401,7 @@ export default function AdminPage() {
           title,
           category,
           description,
-          durationMinutes: parseDurationMinutes(durationText),
+          durationMinutes: durationText || null,
           registrationUrl,
           contactPhone,
         }),
@@ -516,15 +479,15 @@ export default function AdminPage() {
     const trainingId = editingVideo ? (editingVideoRecord?.courseId ?? "") : String(form.get("courseId") ?? "");
     const title = String(form.get("title") ?? "").trim();
     const order = Number(form.get("order") ?? 0);
-    const durationSeconds = parseClockSeconds(String(form.get("duration") ?? ""));
+    const durationText = String(form.get("duration") ?? "").trim();
     const fileEntry = form.get("videoFile");
     const selectedFile = fileEntry instanceof File && fileEntry.size > 0 ? fileEntry : null;
     if (!trainingId || title.length < 2 || !Number.isInteger(order) || order < 1) {
       setMessage(isArabic ? "اختر تدريباً، واكتب الاسم والترتيب بشكل صحيح." : "Choose a training and enter a title and valid display order.");
       return;
     }
-    if (durationSeconds === undefined) {
-      setMessage(isArabic ? "اكتب مدة الفيديو بصيغة mm:ss أو h:mm:ss." : "Enter the video duration as mm:ss or h:mm:ss.");
+    if (durationText.length > 120) {
+      setMessage(isArabic ? "اجعل مدة الفيديو أقل من 120 حرفاً." : "Keep the video duration under 120 characters.");
       return;
     }
     if (!editingVideo && !selectedFile) {
@@ -541,7 +504,7 @@ export default function AdminPage() {
       const response = await fetch(editingVideo ? `/api/admin/videos/${editingVideo}` : "/api/admin/videos", {
         method: editingVideo ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ trainingId, title, displayOrder: order, durationSeconds: durationSeconds ?? null, objectKey }),
+        body: JSON.stringify({ trainingId, title, displayOrder: order, durationSeconds: durationText || null, objectKey }),
       });
       const result: unknown = await response.json().catch(() => null);
       if (!response.ok) {
@@ -704,7 +667,7 @@ export default function AdminPage() {
         return;
       }
       setCodes((items) => [...generated, ...items]);
-      setMessage(isArabic ? `تم توليد ${requested} أكواد. احفظها الآن، فلن يمكن عرضها مجدداً.` : `${requested} codes generated. Save them now; they cannot be displayed again.`);
+      setMessage(isArabic ? `تم توليد ${requested} أكواد. يمكنك نسخها من سجل الأكواد في أي وقت.` : `${requested} codes generated. You can copy them from the list at any time.`);
       formElement.reset();
     } catch {
       setMessage(isArabic ? "تعذر الاتصال بخدمة الأكواد." : "We couldn't reach the registration codes service.");
@@ -733,6 +696,18 @@ export default function AdminPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function copyCode(code: AccessCode) {
+    if (!code.value) return;
+    const copied = await writeClipboard(code.value);
+    if (!copied) {
+      setMessage(isArabic ? "تعذر النسخ التلقائي. انسخ الكود يدوياً." : "Copy failed. Copy the code manually.");
+      return;
+    }
+    setCopiedCodeId(code.id);
+    window.setTimeout(() => setCopiedCodeId((current) => (current === code.id ? null : current)), 1800);
+    setMessage(isArabic ? "تم نسخ الكود." : "Code copied.");
   }
 
   async function deleteLearner(learner: Learner) {
@@ -842,11 +817,32 @@ export default function AdminPage() {
     await adminDelete({ kind: "invite", id: invite.id }, isArabic ? "تم إلغاء الدعوة." : "Invitation cancelled.");
   }
 
+  async function writeClipboard(text: string) {
+    if (navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // Fall back to the legacy copy command when clipboard access is unavailable.
+      }
+    }
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    document.body.removeChild(area);
+    return copied;
+  }
+
   async function copySql() {
-    try {
-      await navigator.clipboard.writeText(SERVICE_ROLE_SQL);
+    const copied = await writeClipboard(SERVICE_ROLE_SQL);
+    if (copied) {
       setMessage(isArabic ? "تم نسخ أوامر SQL." : "SQL copied.");
-    } catch {
+    } else {
       setMessage(isArabic ? "تعذر النسخ التلقائي. انسخ الأوامر يدوياً." : "Copy failed. Copy the statements manually.");
     }
   }
@@ -999,7 +995,7 @@ export default function AdminPage() {
                       <div className="field"><label htmlFor="course-title">{isArabic ? "اسم التدريب" : "Training name"}</label><input id="course-title" name="title" defaultValue={editingCourseRecord?.title ?? ""} required /></div>
                       <div className="field"><label htmlFor="course-category">{isArabic ? "الفئة" : "Category"}</label><input id="course-category" name="category" defaultValue={editingCourseRecord?.category ?? ""} required /></div>
                       <div className="field field-full"><label htmlFor="course-description">{isArabic ? "التفاصيل" : "Description"}</label><textarea id="course-description" name="description" defaultValue={editingCourseRecord?.description ?? ""} required /></div>
-                      <div className="field"><label htmlFor="course-duration">{isArabic ? "المدة" : "Duration"}</label><input id="course-duration" name="duration" defaultValue={editingCourseRecord?.duration ?? ""} placeholder={isArabic ? "مثال: 3h أو 90m" : "e.g. 3h or 90m"} /></div>
+                      <div className="field"><label htmlFor="course-duration">{isArabic ? "المدة" : "Duration"}</label><input id="course-duration" name="duration" defaultValue={editingCourseRecord?.duration ?? ""} placeholder={isArabic ? "مثال: 3 ساعات أو 90 دقيقة" : "e.g. 3 hours or 90 minutes"} /></div>
                       {section === "interactive" ? (
                         <div className="field"><label htmlFor="form-url">{isArabic ? "رابط Google Form" : "Google Form URL"}</label><input id="form-url" name="formUrl" type="url" required defaultValue={editingCourseRecord?.formUrl ?? ""} placeholder="https://docs.google.com/forms/..." /></div>
                       ) : (
@@ -1025,13 +1021,13 @@ export default function AdminPage() {
                       <div className="field"><label htmlFor="video-title">{isArabic ? "اسم الفيديو" : "Video title"}</label><input id="video-title" name="title" defaultValue={editingVideoRecord?.title ?? ""} required /></div>
                       <div className="field"><label htmlFor="video-file">{isArabic ? "ملف الفيديو" : "Video file"}</label><input id="video-file" name="videoFile" type="file" accept="video/*" required={!editingVideo} /><span className="field-hint">{editingVideo ? (isArabic ? "اتركه فارغاً للإبقاء على الملف الحالي، أو اختر ملفاً لاستبداله." : "Leave empty to keep the current file, or choose a file to replace it.") : (isArabic ? "مطلوب لرفع الفيديو." : "Required to upload the video.")}</span></div>
                       <div className="field"><label htmlFor="video-order">{isArabic ? "ترتيب العرض" : "Display order"}</label><input id="video-order" name="order" type="number" min="1" max="999" defaultValue={editingVideoRecord?.order ?? 1} required /></div>
-                      <div className="field"><label htmlFor="video-duration">{isArabic ? "مدة الفيديو" : "Video duration"}</label><input id="video-duration" name="duration" defaultValue={formatClock(editingVideoRecord?.durationSeconds ?? null)} placeholder={isArabic ? "مثال: 12:45" : "e.g. 12:45"} /></div>
+                      <div className="field"><label htmlFor="video-duration">{isArabic ? "مدة الفيديو" : "Video duration"}</label><input id="video-duration" name="duration" defaultValue={editingVideoRecord?.durationSeconds ?? ""} placeholder={isArabic ? "مثال: 12:45 أو 45 دقيقة" : "e.g. 12:45 or 45 minutes"} /></div>
                       <div className="field-full" style={{ display: "flex", gap: ".55rem" }}><button type="submit" className="button button-small" disabled={busy}><Icon name={editingVideo ? "check" : "plus"} size={15} />{editingVideo ? (isArabic ? "حفظ الفيديو" : "Save video") : (isArabic ? "رفع وحفظ الفيديو" : "Upload and save video")}</button>{editingVideo && <button type="button" className="button button-small button-outline" onClick={() => setEditingVideo(null)}>{isArabic ? "إلغاء التعديل" : "Cancel edit"}</button>}</div>
                     </form>
                   </div>
                 </div>
                 <div className="admin-panel"><div className="admin-panel-header"><div><h2>{isArabic ? "سجل الفيديوهات" : "Video records"}<p>{videos.length} {isArabic ? "فيديوهات" : "videos"}</p></h2></div></div>
-                  {videos.length ? <div className="admin-list">{videos.map((video) => <div className="admin-list-row" key={video.id}><span><strong>{video.order}. {video.title}</strong><small>{onlineList.find((item) => item.id === video.courseId)?.title ?? "Training removed"} · {video.objectKey.split("/").pop() || video.objectKey}</small></span><span className="admin-row-meta">{formatClock(video.durationSeconds) || "—"}</span><span className="admin-row-actions"><button type="button" disabled={busy} onClick={() => setEditingVideo(video.id)}>{isArabic ? "تعديل" : "Edit"}</button><button type="button" disabled={busy} onClick={() => { void deleteVideo(video); }}>{isArabic ? "حذف" : "Delete"}</button></span></div>)}</div> : <div className="admin-empty">{dataLoading ? (isArabic ? "جارٍ تحميل الفيديوهات..." : "Loading videos…") : (isArabic ? "أضف فيديو لبدء تنظيم دروس التدريب." : "Add a video to start organizing the training lessons.")}</div>}
+                  {videos.length ? <div className="admin-list">{videos.map((video) => <div className="admin-list-row" key={video.id}><span><strong>{video.order}. {video.title}</strong><small>{onlineList.find((item) => item.id === video.courseId)?.title ?? "Training removed"} · {video.objectKey.split("/").pop() || video.objectKey}</small></span><span className="admin-row-meta">{video.durationSeconds || "—"}</span><span className="admin-row-actions"><button type="button" disabled={busy} onClick={() => setEditingVideo(video.id)}>{isArabic ? "تعديل" : "Edit"}</button><button type="button" disabled={busy} onClick={() => { void deleteVideo(video); }}>{isArabic ? "حذف" : "Delete"}</button></span></div>)}</div> : <div className="admin-empty">{dataLoading ? (isArabic ? "جارٍ تحميل الفيديوهات..." : "Loading videos…") : (isArabic ? "أضف فيديو لبدء تنظيم دروس التدريب." : "Add a video to start organizing the training lessons.")}</div>}
                 </div>
               </>
             )}
@@ -1059,7 +1055,7 @@ export default function AdminPage() {
 
         {section === "codes" && (
           <>
-            <SectionHeader eyebrow={isArabic ? "إدارة التسجيل" : "ENROLLMENT MANAGEMENT"} title={isArabic ? "أكواد التسجيل" : "Access codes"} description={isArabic ? "تُحفظ بصمات الأكواد فقط. احفظ الكود فور توليده، فلن يظهر مجدداً." : "Only code hashes are stored. Save each code when generated; it cannot be shown again."} />
+            <SectionHeader eyebrow={isArabic ? "إدارة التسجيل" : "ENROLLMENT MANAGEMENT"} title={isArabic ? "أكواد التسجيل" : "Access codes"} description={isArabic ? "أكواد قصيرة وسهلة يمكنك نسخها ومشاركتها، وتبقى ظاهرة في السجل بعد التوليد." : "Short, easy-to-share codes you can copy and revisit from the list at any time."} />
             <div className="admin-panel">
               <div className="admin-panel-header"><div><h2>{isArabic ? "توليد أكواد جديدة" : "Generate access codes"}<p>{isArabic ? "من 1 إلى 100 كود في المرة الواحدة." : "Create 1–100 codes at a time."}</p></h2></div></div>
               <div className="admin-panel-body"><form className="admin-form-grid" onSubmit={generateCodes}>
@@ -1069,7 +1065,7 @@ export default function AdminPage() {
               </form></div>
             </div>
             <div className="admin-panel"><div className="admin-panel-header"><div><h2>{isArabic ? "سجل الأكواد" : "Generated codes"}<p>{codes.length} {isArabic ? "كود" : "codes"}</p></h2></div></div>
-              {codes.length ? <div className="code-grid">{codes.map((code) => <div className="code-item" key={code.id}><span><code>{code.value || (isArabic ? "الكود مخفي بعد التوليد" : "Code hidden after generation")}</code><small style={{ display: "block", marginTop: ".3rem" }}>{onlineList.find((course) => course.id === code.courseId)?.title ?? "Training removed"} · {code.status === "Used" ? learnerLabel(code.redeemedBy) : (isArabic ? "غير مستخدم" : "Not redeemed")}</small></span><span className={`status-pill${code.status === "Used" ? " pending" : ""}`}>{isArabic ? (code.status === "Used" ? "مستخدم" : "متاح") : code.status}</span>{code.status === "Available" && <button type="button" aria-label={isArabic ? "حذف الكود" : `Delete code ${code.id}`} className="inline-actions" disabled={busy} onClick={() => { void deleteCode(code); }}><Icon name="close" size={15} /></button>}</div>)}</div> : <div className="admin-empty">{dataLoading ? (isArabic ? "جارٍ تحميل الأكواد..." : "Loading codes…") : (isArabic ? "لا توجد أكواد حالياً. اختر تدريباً وعدداً لتوليد أكواد." : "No codes yet. Choose a training and quantity to generate codes.")}</div>}
+              {codes.length ? <div className="code-grid">{codes.map((code) => <div className="code-item" key={code.id}><span><code>{code.value || (isArabic ? "كود قديم غير محفوظ" : "Legacy code not stored")}</code><small style={{ display: "block", marginTop: ".3rem" }}>{onlineList.find((course) => course.id === code.courseId)?.title ?? "Training removed"} · {code.status === "Used" ? learnerLabel(code.redeemedBy) : (isArabic ? "غير مستخدم" : "Not redeemed")}</small></span><span className="code-item-actions"><span className={`status-pill${code.status === "Used" ? " pending" : ""}`}>{isArabic ? (code.status === "Used" ? "مستخدم" : "متاح") : code.status}</span>{code.value && <button type="button" aria-label={isArabic ? "نسخ الكود" : `Copy code ${code.value}`} title={isArabic ? "نسخ الكود" : "Copy code"} className="inline-actions" onClick={() => { void copyCode(code); }}>{copiedCodeId === code.id ? <Icon name="check" size={15} /> : <Icon name="copy" size={15} />}</button>}{code.status === "Available" && <button type="button" aria-label={isArabic ? "حذف الكود" : `Delete code ${code.id}`} className="inline-actions" disabled={busy} onClick={() => { void deleteCode(code); }}><Icon name="close" size={15} /></button>}</span></div>)}</div> : <div className="admin-empty">{dataLoading ? (isArabic ? "جارٍ تحميل الأكواد..." : "Loading codes…") : (isArabic ? "لا توجد أكواد حالياً. اختر تدريباً وعدداً لتوليد أكواد." : "No codes yet. Choose a training and quantity to generate codes.")}</div>}
             </div>
           </>
         )}

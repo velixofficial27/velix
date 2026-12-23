@@ -4,10 +4,13 @@ import { isRecord } from "@/lib/supabase";
 
 const videoColumns = "id, training_id, title, object_key, display_order, duration_seconds";
 
-function parseDurationSeconds(value: unknown): number | null | "invalid" {
+function parseDurationText(value: unknown): string | null | "invalid" {
   if (value === null || value === undefined) return null;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 86400) return "invalid";
-  return value;
+  if (typeof value === "number") return String(value);
+  if (typeof value !== "string") return "invalid";
+  const text = value.trim();
+  if (!text) return null;
+  return text.length > 120 ? "invalid" : text;
 }
 
 export async function GET(request: Request) {
@@ -49,7 +52,7 @@ export async function POST(request: Request) {
   const trainingId = typeof payload.trainingId === "string" ? payload.trainingId : "";
   const title = typeof payload.title === "string" ? payload.title.trim() : "";
   const displayOrder = payload.displayOrder;
-  const durationSeconds = parseDurationSeconds(payload.durationSeconds);
+  const durationText = parseDurationText(payload.durationSeconds);
   const objectKey = typeof payload.objectKey === "string" ? payload.objectKey : "";
 
   if (!uuidPattern.test(trainingId)) {
@@ -61,8 +64,8 @@ export async function POST(request: Request) {
   if (typeof displayOrder !== "number" || !Number.isInteger(displayOrder) || displayOrder < 1 || displayOrder > 999) {
     return Response.json({ error: "Display order must be a whole number between 1 and 999." }, { status: 400 });
   }
-  if (durationSeconds === "invalid") {
-    return Response.json({ error: "Duration must be a positive number of seconds." }, { status: 400 });
+  if (durationText === "invalid") {
+    return Response.json({ error: "Enter a video duration up to 120 characters." }, { status: 400 });
   }
   if (!objectKey.startsWith(`video/${trainingId}/`) || objectKey.length > 200) {
     return Response.json({ error: "Upload the video file before saving its record." }, { status: 400 });
@@ -87,7 +90,7 @@ export async function POST(request: Request) {
       title,
       object_key: objectKey,
       display_order: displayOrder,
-      duration_seconds: durationSeconds,
+      duration_seconds: durationText,
     })
     .select(videoColumns)
     .single();

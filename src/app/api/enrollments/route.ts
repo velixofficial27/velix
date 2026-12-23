@@ -1,3 +1,4 @@
+import { normalizeEnrollmentCode } from "@/lib/enrollment-code";
 import { createSupabaseRequestClient, isRecord } from "@/lib/supabase";
 
 export async function GET() {
@@ -31,8 +32,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "A valid enrollment request is required." }, { status: 400 });
   }
   const trainingId = typeof payload.trainingId === "string" ? payload.trainingId : "";
-  const code = typeof payload.code === "string" ? payload.code.trim() : "";
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trainingId) || !/^VX-[A-F0-9]{24}$/.test(code)) {
+  const code = typeof payload.code === "string" ? normalizeEnrollmentCode(payload.code) : null;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trainingId) || !code) {
     return Response.json({ error: "Enter a valid training and registration code." }, { status: 400 });
   }
   const supabase = await createSupabaseRequestClient();

@@ -8,9 +8,15 @@ type InteractiveTraining = {
   title: string;
   category: string;
   description: string;
-  durationMinutes: number | null;
+  duration: string | null;
   registrationUrl: string | null;
 };
+
+function readDuration(value: unknown) {
+  if (typeof value === "string") return value.trim() || null;
+  if (typeof value === "number") return String(value);
+  return null;
+}
 
 const artTones = ["blue", "cream", "lilac", "teal", "peach", "ink"];
 
@@ -28,20 +34,11 @@ function readTrainings(payload: unknown): InteractiveTraining[] {
       title: item.title,
       category: typeof item.category === "string" ? item.category : "",
       description: typeof item.description === "string" ? item.description : "",
-      durationMinutes: typeof item.duration_minutes === "number" ? item.duration_minutes : null,
+      duration: readDuration(item.duration_minutes),
       registrationUrl: typeof item.registration_url === "string" && item.registration_url ? item.registration_url : null,
     });
   }
   return trainings;
-}
-
-function formatDuration(minutes: number | null, isArabic: boolean) {
-  if (!minutes || minutes < 1) return "";
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours && rest) return isArabic ? `${hours} س ${rest} د` : `${hours}h ${rest}m`;
-  if (hours) return isArabic ? `${hours} ساعة` : `${hours}h`;
-  return isArabic ? `${rest} دقيقة` : `${rest}m`;
 }
 
 export default function InteractiveTrainingPage() {
@@ -93,7 +90,6 @@ export default function InteractiveTrainingPage() {
         {!loading && !error && (
           <div className="course-grid">
             {courses.map((course, index) => {
-              const duration = formatDuration(course.durationMinutes, isArabic);
               return (
                 <article className="course-card" key={course.id}>
                   <div className={`course-art course-art-${artTones[index % artTones.length]}`}>
@@ -105,7 +101,7 @@ export default function InteractiveTrainingPage() {
                     <h2>{course.title}</h2>
                     <p>{course.description}</p>
                     <div className="course-card-footer">
-                      <span className="course-duration"><Icon name="clock" size={15} />{duration || (isArabic ? "المدة تُعلن قريباً" : "Duration to be announced")}</span>
+                      <span className="course-duration"><Icon name="clock" size={15} />{course.duration || (isArabic ? "المدة تُعلن قريباً" : "Duration to be announced")}</span>
                       {course.registrationUrl ? (
                         <a className="button button-small" href={course.registrationUrl} target="_blank" rel="noreferrer">{isArabic ? "سجّل الآن" : "Register"}<Icon name="arrow" size={14} /></a>
                       ) : (

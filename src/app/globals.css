@@ -1734,8 +1734,9 @@ button.inline-actions:hover { background: var(--blue-soft); color: var(--blue); 
 .code-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; padding: 1.15rem 1.25rem; }
 .code-item { display: flex; align-items: center; justify-content: space-between; gap: 0.7rem; padding: 0.85rem 0.95rem; border: 1px solid var(--line); border-radius: 1.05rem; background: var(--paper); transition: border-color 180ms, box-shadow 180ms; }
 .code-item:hover { border-color: oklch(80% 0.06 252); box-shadow: var(--shadow-xs); }
-.code-item code { color: var(--blue-deep); font-size: 0.78rem; font-weight: 800; direction: ltr; display: inline-block; }
+.code-item code { color: var(--blue-deep); font-size: 0.86rem; font-weight: 800; direction: ltr; display: inline-block; }
 .code-item small { color: var(--muted); font-size: 0.66rem; }
+.code-item-actions { display: flex; align-items: center; gap: 0.35rem; flex-shrink: 0; }
 .admin-empty { padding: 2.25rem 1rem; color: var(--muted); font-size: 0.82rem; text-align: center; }
 .role-chip { padding: 0.25rem 0.6rem; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-soft); font-size: 0.65rem; font-weight: 700; }
 
