@@ -49,6 +49,15 @@ export function createSupabaseServiceClient() {
   });
 }
 
+export const DATABASE_MIGRATION_HINT = "قاعدة البيانات لم تُحدَّث بعد: شغّل ملفات الترحيل الموجودة في مجلد supabase/migrations من Supabase SQL Editor ثم أعد المحاولة.";
+
+export function isSchemaMismatchError(error: { code?: string | null; message?: string | null } | null | undefined) {
+  if (!error) return false;
+  const code = error.code ?? "";
+  const message = error.message ?? "";
+  return code === "42703" || code === "PGRST204" || code === "22P02" || message.includes("does not exist") || message.includes("invalid input syntax");
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
