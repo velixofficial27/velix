@@ -1611,6 +1611,10 @@ html[dir="rtl"] .hero-typing-line { animation-name: hero-type-rtl; }
 .resource-row strong { display: block; font-size: 0.78rem; }
 .resource-row small { display: block; margin-block-start: 0.1rem; color: var(--muted); font-size: 0.68rem; }
 .resource-row a { margin-inline-start: auto; color: var(--blue); }
+.resource-download { display: inline-flex; align-items: center; justify-content: center; margin-inline-start: auto; padding: 0.4rem; border: 0; border-radius: 0.6rem; background: transparent; color: var(--blue); cursor: pointer; transition: background 180ms; }
+.resource-download:hover { background: var(--blue-soft); }
+.resource-download:disabled { opacity: 0.55; cursor: default; }
+.video-player { position: relative; z-index: 1; width: 100%; max-height: 68vh; border-radius: 1.2rem; background: #000; }
 
 /* ---------- Admin workspace ---------- */
 

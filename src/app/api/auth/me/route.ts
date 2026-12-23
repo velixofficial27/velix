@@ -30,7 +30,6 @@ export async function GET() {
       userId: profile.user_id,
       username: profile.username,
       email: profile.email,
-      preview: false,
       role: profile.role,
     },
   });

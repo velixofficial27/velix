@@ -39,6 +39,7 @@ export default function LoginPage() {
       }
       startLiveSession({ name: account.name, userId: account.userId });
       const hasPendingTraining = Boolean(sessionStorage.getItem("velix-pending-training"));
+      sessionStorage.removeItem("velix-pending-training");
       router.push(hasPendingTraining ? "/online" : "/account");
     } catch {
       setMessage(isArabic ? "تعذر الاتصال بالخدمة. تحقق من اتصالك ثم أعد المحاولة." : "We couldn't reach the sign-in service. Check your connection and try again.");
@@ -64,7 +65,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} noValidate>
             <div className="field">
               <label htmlFor="identity">{isArabic ? "البريد الإلكتروني أو رقم المستخدم" : "Email address or user ID"}</label>
-              <input id="identity" name="identity" autoComplete="username" required placeholder={isArabic ? "name@example.com أو VX-2048" : "name@example.com or VX-2048"} />
+              <input id="identity" name="identity" autoComplete="username" required placeholder={isArabic ? "name@example.com أو 12345678" : "name@example.com or 12345678"} />
             </div>
             <div className="field">
               <label htmlFor="password">{isArabic ? "كلمة المرور" : "Password"}</label>
@@ -79,7 +80,7 @@ export default function LoginPage() {
           </form>
           <p className="auth-switch">{isArabic ? "ليس لديك حساب؟ " : "New to Velix? "}<Link href="/register">{isArabic ? "أنشئ حساباً" : "Create an account"}</Link></p>
           <p className="field-hint" id="account-help" style={{ textAlign: "center", marginTop: "1.1rem" }}>
-            {isArabic ? "ستتوفر استعادة كلمة المرور بعد إعداد مزود المصادقة." : "Password recovery will be available when authentication is configured."}
+            {isArabic ? "لاستعادة كلمة المرور، تواصل مع فريق Velix." : "To recover your password, contact the Velix team."}
           </p>
         </div>
       </section>

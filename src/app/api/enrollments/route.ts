@@ -12,6 +12,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("enrollments")
     .select("id, training_id, enrolled_at, trainings(id, slug, title, description, duration_minutes, lesson_count)")
+    .eq("user_id", authData.user.id)
     .order("enrolled_at", { ascending: false });
   if (error) {
     return Response.json({ error: "We couldn't load your training enrollments." }, { status: 500 });

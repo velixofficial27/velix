@@ -1,10 +1,80 @@
 import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { requireAdminSession } from "@/lib/authz";
 import { getR2Client } from "@/lib/r2";
-import { isRecord } from "@/lib/supabase";
+import { createSupabaseRequestClient, isRecord } from "@/lib/supabase";
 
 type TrainingRouteContext = { params: Promise<{ id: string }> };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const trainingColumns = "id, slug, kind, title, category, description, duration_minutes, lesson_count, registration_url, contact_phone";
+
+export async function GET(_request: Request, context: TrainingRouteContext) {
+  const { id } = await context.params;
+  if (!uuidPattern.test(id)) {
+    return Response.json({ error: "This training was not found." }, { status: 404 });
+  }
+  const supabase = await createSupabaseRequestClient();
+  if (!supabase) {
+    return Response.json({ error: "Supabase is not configured." }, { status: 503 });
+  }
+
+  const { data: training, error: trainingError } = await supabase
+    .from("trainings")
+    .select(trainingColumns)
+    .eq("id", id)
+    .maybeSingle();
+  if (trainingError) {
+    return Response.json({ error: "We couldn't load this training." }, { status: 500 });
+  }
+  if (!training) {
+    return Response.json({ error: "This training was not found." }, { status: 404 });
+  }
+
+  const { data: authData } = await supabase.auth.getUser();
+  const userId = authData.user?.id ?? null;
+  if (!userId) {
+    return Response.json({ training, enrolled: false });
+  }
+
+  const { data: enrollment, error: enrollmentError } = await supabase
+    .from("enrollments")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("training_id", id)
+    .maybeSingle();
+  if (enrollmentError) {
+    return Response.json({ error: "We couldn't verify your enrollment." }, { status: 500 });
+  }
+  if (!enrollment) {
+    return Response.json({ training, enrolled: false });
+  }
+
+  const [videos, resources, progress] = await Promise.all([
+    supabase
+      .from("training_videos")
+      .select("id, title, object_key, display_order, duration_seconds")
+      .eq("training_id", id)
+      .order("display_order", { ascending: true }),
+    supabase
+      .from("work_resources")
+      .select("id, title, object_key, file_name, content_type, after_video_order")
+      .eq("training_id", id)
+      .order("after_video_order", { ascending: true }),
+    supabase
+      .from("training_progress")
+      .select("video_id, seconds_watched, completed_at")
+      .eq("user_id", userId),
+  ]);
+  if (videos.error || resources.error || progress.error) {
+    return Response.json({ error: "We couldn't load the training content." }, { status: 500 });
+  }
+  return Response.json({
+    training,
+    enrolled: true,
+    videos: videos.data,
+    resources: resources.data,
+    progress: progress.data,
+  });
+}
 
 export async function PATCH(request: Request, context: TrainingRouteContext) {
   const session = await requireAdminSession();

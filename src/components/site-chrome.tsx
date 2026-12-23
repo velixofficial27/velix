@@ -13,7 +13,7 @@ import {
 } from "react";
 import { showSiteSplash } from "@/components/site-splash";
 
-type SessionUser = { name: string; userId: string; preview: boolean };
+type SessionUser = { name: string; userId: string };
 type LocaleContextValue = {
   isArabic: boolean;
   user: SessionUser | null;
@@ -43,19 +43,13 @@ export function useVelix() {
   return context;
 }
 
-export function startPreviewSession(user: Omit<SessionUser, "preview">) {
-  sessionStorage.setItem("velix-session-user", JSON.stringify({ ...user, preview: true }));
+export function startLiveSession(user: SessionUser) {
+  sessionStorage.setItem("velix-session-user", JSON.stringify(user));
   window.dispatchEvent(new Event(authEvent));
 }
 
-export function startLiveSession(user: Omit<SessionUser, "preview">) {
-  sessionStorage.setItem("velix-session-user", JSON.stringify({ ...user, preview: false }));
-  window.dispatchEvent(new Event(authEvent));
-}
-
-export function endPreviewSession() {
+export function endSession() {
   sessionStorage.removeItem("velix-session-user");
-  sessionStorage.removeItem("velix-preview-enrollments");
   window.dispatchEvent(new Event(authEvent));
 }
 
@@ -124,11 +118,9 @@ export function SiteChrome({ children }: { children: ReactNode }) {
         "name" in parsed &&
         typeof parsed.name === "string" &&
         "userId" in parsed &&
-        typeof parsed.userId === "string" &&
-        "preview" in parsed &&
-        typeof parsed.preview === "boolean"
+        typeof parsed.userId === "string"
       ) {
-        return { name: parsed.name, userId: parsed.userId, preview: parsed.preview };
+        return { name: parsed.name, userId: parsed.userId };
       }
     } catch {
       return null;
