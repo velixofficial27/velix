@@ -1,4 +1,4 @@
-import { createSupabaseRequestClient } from "@/lib/supabase";
+import { createSupabaseRequestClient, createSupabaseServiceClient } from "@/lib/supabase";
 
 export async function POST(request: Request) {
   let payload: unknown;
@@ -47,6 +47,24 @@ export async function POST(request: Request) {
       return Response.json({ error: "An account with that email already exists. Sign in or use another address." }, { status: 409 });
     }
     return Response.json({ error: "We couldn't create the account. Check the email and user ID, then try again." }, { status: 400 });
+  }
+
+  if (data.user) {
+    const serviceClient = createSupabaseServiceClient();
+    if (serviceClient) {
+      const { data: invite } = await serviceClient
+        .from("admin_invites")
+        .select("id, role")
+        .eq("email", email)
+        .is("accepted_at", null)
+        .maybeSingle();
+      if (invite) {
+        const { error: roleError } = await serviceClient.from("profiles").update({ role: invite.role }).eq("id", data.user.id);
+        if (!roleError) {
+          await serviceClient.from("admin_invites").update({ accepted_at: new Date().toISOString() }).eq("id", invite.id);
+        }
+      }
+    }
   }
 
   return Response.json({

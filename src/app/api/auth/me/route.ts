@@ -13,7 +13,7 @@ export async function GET() {
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
-    .select("display_name, user_id, role")
+    .select("display_name, user_id, username, email, role")
     .eq("id", userData.user.id)
     .maybeSingle();
 
@@ -28,6 +28,8 @@ export async function GET() {
     user: {
       name: profile.display_name,
       userId: profile.user_id,
+      username: profile.username,
+      email: profile.email,
       preview: false,
       role: profile.role,
     },

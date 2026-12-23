@@ -4,7 +4,7 @@ import { createSupabaseRequestClient, isRecord } from "@/lib/supabase";
 export async function GET(request: Request) {
   const supabase = await createSupabaseRequestClient();
   if (!supabase) {
-    return Response.json({ error: "Supabase is not configured. Showing the preview catalog instead." }, { status: 503 });
+    return Response.json({ error: "Supabase is not configured." }, { status: 503 });
   }
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind");
