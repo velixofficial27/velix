@@ -1,5 +1,5 @@
 import { normalizeEnrollmentCode } from "@/lib/enrollment-code";
-import { createSupabaseRequestClient, isRecord } from "@/lib/supabase";
+import { createSupabaseRequestClient, DATABASE_MIGRATION_HINT, isRecord } from "@/lib/supabase";
 
 export async function GET() {
   const supabase = await createSupabaseRequestClient();
@@ -57,6 +57,10 @@ export async function POST(request: Request) {
     }
     if (error.message.includes("AUTHENTICATION_REQUIRED")) {
       return Response.json({ error: "Sign in before enrolling in online training." }, { status: 401 });
+    }
+    console.error("enrollment redeem failed:", error.code, error.message);
+    if (error.message.includes("digest") || error.message.includes("does not exist") || error.code === "42883" || error.code === "42501") {
+      return Response.json({ error: DATABASE_MIGRATION_HINT }, { status: 500 });
     }
     return Response.json({ error: "We couldn't complete the enrollment. Try again." }, { status: 500 });
   }

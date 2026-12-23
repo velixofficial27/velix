@@ -1,6 +1,6 @@
 import { requireAdminSession } from "@/lib/authz";
 import { deleteStoredObject, uuidPattern } from "@/lib/admin-files";
-import { isRecord } from "@/lib/supabase";
+import { DATABASE_MIGRATION_HINT, isRecord, isSchemaMismatchError } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 
@@ -80,6 +80,10 @@ export async function PATCH(request: Request, context: VideoRouteContext) {
   if (error) {
     if (error.code === "23505") {
       return Response.json({ error: "That display order is already used in this training." }, { status: 409 });
+    }
+    console.error("videos update failed:", error.code, error.message);
+    if (isSchemaMismatchError(error)) {
+      return Response.json({ error: DATABASE_MIGRATION_HINT }, { status: 500 });
     }
     return Response.json({ error: "We couldn't update the video record. Try again." }, { status: 500 });
   }

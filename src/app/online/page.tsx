@@ -147,7 +147,9 @@ export default function OnlineTrainingPage() {
         setStatus(isArabic ? "انتهت الجلسة. سجّل الدخول مرة أخرى للمتابعة." : "Your session has ended. Sign in again to continue.");
         return;
       }
-      setStatus(isArabic ? "تعذر إكمال التسجيل حالياً. حاول مرة أخرى." : "We couldn't complete the enrollment. Try again.");
+      const failure = await response.json().catch(() => null);
+      const serverMessage = isRecord(failure) && typeof failure.error === "string" && /[\u0600-\u06FF]/.test(failure.error) ? failure.error : "";
+      setStatus(serverMessage || (isArabic ? "تعذر إكمال التسجيل حالياً. حاول مرة أخرى." : "We couldn't complete the enrollment. Try again."));
     } catch {
       setStatus(isArabic ? "تعذر الاتصال بالخدمة. تحقق من اتصالك ثم أعد المحاولة." : "We couldn't reach the enrollment service. Check your connection and try again.");
     } finally {

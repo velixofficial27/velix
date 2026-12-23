@@ -1,6 +1,6 @@
 import { requireAdminSession } from "@/lib/authz";
 import { uuidPattern } from "@/lib/admin-files";
-import { isRecord } from "@/lib/supabase";
+import { DATABASE_MIGRATION_HINT, isRecord, isSchemaMismatchError } from "@/lib/supabase";
 
 const videoColumns = "id, training_id, title, object_key, display_order, duration_seconds";
 
@@ -100,6 +100,10 @@ export async function POST(request: Request) {
     }
     if (error.code === "23503") {
       return Response.json({ error: "This training no longer exists." }, { status: 404 });
+    }
+    console.error("videos insert failed:", error.code, error.message);
+    if (isSchemaMismatchError(error)) {
+      return Response.json({ error: DATABASE_MIGRATION_HINT }, { status: 500 });
     }
     return Response.json({ error: "We couldn't save the video record. Try again." }, { status: 500 });
   }

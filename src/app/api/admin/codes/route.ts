@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { requireAdminSession } from "@/lib/authz";
-import { isRecord } from "@/lib/supabase";
+import { DATABASE_MIGRATION_HINT, isRecord, isSchemaMismatchError } from "@/lib/supabase";
 
 export const runtime = "nodejs";
 
@@ -14,10 +14,14 @@ function generateCodeValue() {
 export async function GET() {
   const session = await requireAdminSession();
   if (!session.ok) return session.response;
-  const { data, error } = await session.supabase
+  const selectCodes = (columns: string) => session.supabase
     .from("access_codes")
-    .select("id, training_id, code_value, redeemed_by, redeemed_at, created_at")
+    .select(columns)
     .order("created_at", { ascending: false });
+  let { data, error } = await selectCodes("id, training_id, code_value, redeemed_by, redeemed_at, created_at");
+  if (error && isSchemaMismatchError(error)) {
+    ({ data, error } = await selectCodes("id, training_id, redeemed_by, redeemed_at, created_at"));
+  }
   if (error) {
     return Response.json({ error: "We couldn't load registration codes." }, { status: 500 });
   }
@@ -70,6 +74,13 @@ export async function POST(request: Request) {
   }));
   const { error } = await session.supabase.from("access_codes").insert(rows);
   if (error) {
+    console.error("codes insert failed:", error.code, error.message);
+    if (isSchemaMismatchError(error)) {
+      return Response.json({ error: DATABASE_MIGRATION_HINT }, { status: 500 });
+    }
+    if (error.code === "42501") {
+      return Response.json({ error: "صلاحيات قاعدة البيانات غير مكتملة: شغّل ملفات الترحيل في Supabase SQL Editor ثم أعد المحاولة." }, { status: 500 });
+    }
     return Response.json({ error: "We couldn't save the generated codes. Try again." }, { status: 500 });
   }
   return Response.json({

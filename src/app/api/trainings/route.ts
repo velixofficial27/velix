@@ -1,5 +1,5 @@
 import { requireAdminSession } from "@/lib/authz";
-import { createSupabaseRequestClient, isRecord } from "@/lib/supabase";
+import { createSupabaseRequestClient, DATABASE_MIGRATION_HINT, isRecord, isSchemaMismatchError } from "@/lib/supabase";
 
 export async function GET(request: Request) {
   const supabase = await createSupabaseRequestClient();
@@ -90,6 +90,13 @@ export async function POST(request: Request) {
   if (error) {
     if (error.code === "23505") {
       return Response.json({ error: "That training URL already exists. Choose a different title or slug." }, { status: 409 });
+    }
+    console.error("trainings insert failed:", error.code, error.message);
+    if (isSchemaMismatchError(error)) {
+      return Response.json({ error: DATABASE_MIGRATION_HINT }, { status: 500 });
+    }
+    if (error.code === "42501") {
+      return Response.json({ error: "صلاحيات قاعدة البيانات غير مكتملة: شغّل ملفات الترحيل في Supabase SQL Editor ثم أعد المحاولة." }, { status: 500 });
     }
     return Response.json({ error: "We couldn't save the training. Check its details and try again." }, { status: 500 });
   }

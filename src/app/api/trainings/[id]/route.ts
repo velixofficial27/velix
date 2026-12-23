@@ -1,7 +1,7 @@
 import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { requireAdminSession } from "@/lib/authz";
 import { getR2Client } from "@/lib/r2";
-import { createSupabaseRequestClient, isRecord } from "@/lib/supabase";
+import { createSupabaseRequestClient, DATABASE_MIGRATION_HINT, isRecord, isSchemaMismatchError } from "@/lib/supabase";
 
 type TrainingRouteContext = { params: Promise<{ id: string }> };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -149,6 +149,13 @@ export async function PATCH(request: Request, context: TrainingRouteContext) {
     .select("id, slug, kind, title, category, description, duration_minutes, lesson_count, registration_url, contact_phone, status")
     .single();
   if (error) {
+    console.error("trainings update failed:", error.code, error.message);
+    if (isSchemaMismatchError(error)) {
+      return Response.json({ error: DATABASE_MIGRATION_HINT }, { status: 500 });
+    }
+    if (error.code === "42501") {
+      return Response.json({ error: "صلاحيات قاعدة البيانات غير مكتملة: شغّل ملفات الترحيل في Supabase SQL Editor ثم أعد المحاولة." }, { status: 500 });
+    }
     return Response.json({ error: "We couldn't update this training. Try again." }, { status: 500 });
   }
   return Response.json({ training: data });
